@@ -180,3 +180,5 @@ article+article { margin-top:22px; padding-top:20px; border-top:1px solid #25253
   #bar::before,#bar::after,#veil::after { display:none; }
 }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+
+#dock { margin-bottom:calc(max(29px, var(--edge)) + env(safe-area-inset-bottom)) }

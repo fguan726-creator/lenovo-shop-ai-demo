@@ -75,7 +75,7 @@ function display(index) {
     tab.setAttribute('aria-pressed',index===i);
     panels[i].hidden = i!==index;
   });
-  const top = scrollY + panels[index].getBoundingClientRect().top - one('.detail-all-tab-container').offsetHeight - 60 - one('#prototype-notice').offsetHeight;
+  const top = scrollY + panels[index].getBoundingClientRect().top - one('.detail-all-tab-container').offsetHeight - 60;
   window.scrollTo({top,behavior:'instant'});
 }
 tabs.forEach((tab,i)=>activate(tab,tab.textContent.trim(),()=>display(i)));
