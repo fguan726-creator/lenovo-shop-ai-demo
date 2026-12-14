@@ -1,0 +1,20 @@
+
+:root { --demo-height:36px }
+body { padding-top:var(--demo-height) }
+#prototype-notice {
+  position:fixed; inset:0 0 auto; z-index:100000; height:var(--demo-height);
+  display:flex; align-items:center; justify-content:center; gap:16px;
+  background:#142842; color:white; font:14px/1.4 "Microsoft YaHei",sans-serif;
+  text-align:center; letter-spacing:.02em;
+}
+#prototype-notice strong { color:#bceeff; font-weight:600 }
+.header-spacer.is-stuck .header_2018,.header_2018.compact { top:var(--demo-height) }
+#container_info .detail-all-tab-container { top:calc(60px + var(--demo-height)) }
+.hd-login-regist,.head-bubble,.regist_zc,.regist_btn_plat,.login,#head_bubble,
+#head_bubble_sticky,.button-pay:not(.button-gray),.price-reminder { display:none!important }
+a:not([href]) { cursor:default }
+@media(max-width:640px) {
+  :root { --demo-height:58px }
+  #prototype-notice { flex-direction:column; gap:2px; padding-inline:8px; font-size:12px; line-height:16px }
+  #prototype-notice strong { font-size:13px }
+}

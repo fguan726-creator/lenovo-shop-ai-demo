@@ -1,0 +1,22 @@
+#shop-guide { position:fixed; inset:auto 0 0; z-index:11000; pointer-events:none; }
+#shop-guide[inert] { z-index:98; }
+#shop-guide:has(>template) { display:none; }
+/* Leave the last row of footer links reachable above the fixed composer. */
+body:has(#shop-guide) .footer::after {
+  content:""; display:block; height:calc(98px + env(safe-area-inset-bottom));
+}
+.product-zone .product-detail-card .guide-ask {
+  position:absolute; top:12px; right:12px; z-index:4; cursor:pointer;
+  background:rgba(255,255,255,.97); color:#343437; font:13px/28px "Microsoft YaHei",sans-serif;
+  padding:0 12px; border-radius:16px; border:1px solid #ececef;
+  box-shadow:0 3px 12px #27283916; transition:opacity .18s;
+  opacity:0; pointer-events:none;
+}
+.product-zone .product-detail-card:is(:hover,:focus-within) .guide-ask {
+  opacity:1; pointer-events:auto;
+}
+.product-zone .product-detail-card .guide-ask:is(:hover,:focus-visible) { color:#d4142a; }
+.product-zone .product-detail-card.guide-found, #flash-sale .middle-product-list-li.guide-found {
+  outline:2px solid #e43346; outline-offset:-2px; box-shadow:0 5px 24px #e4132720;
+}
+@media (hover:none) { .product-zone .product-detail-card .guide-ask { opacity:1; pointer-events:auto; } }
