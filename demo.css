@@ -1,10 +1,4 @@
 
-#demo-label {
-  position:fixed; bottom:calc(4px + env(safe-area-inset-bottom)); left:50%;
-  transform:translateX(-50%); z-index:11001; pointer-events:none; white-space:nowrap;
-  color:#414754; background:rgba(255,255,255,.94); border-radius:12px;
-  font:13px/20px "Microsoft YaHei",sans-serif; padding:0 9px;
-}
 .hd-login-regist,.head-bubble,.regist_zc,.regist_btn_plat,.login,#head_bubble,
 #head_bubble_sticky,.button-pay:not(.button-gray),.price-reminder { display:none!important }
 a:not([href]) { cursor:default }
