@@ -8,7 +8,13 @@ export function shoppingSession(onChange, current) {
     const ordered = [...events.values()].sort((a,b)=>a.id.localeCompare(b.id));
     const turns = ordered.filter(e=>e.question);
     const visits = ordered.filter(e=>e.visit).map(e=>e.visit);
-    return {turns,visits:[...new Set(visits.reverse())]};
+    const saved = new Map(), hints = new Set();
+    for (const event of ordered) {
+      if (event.drop) saved.delete(event.drop);
+      if (event.save && saved.size < 3) saved.set(event.save.key,event.save);
+      if (event.hint) hints.add(event.hint);
+    }
+    return {turns,visits:[...new Set(visits.reverse())],saved:[...saved.values()],hints:[...hints]};
   };
   function add(payload) {
     const event = {id:id(),...payload};

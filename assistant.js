@@ -1,7 +1,7 @@
-import {reply, money} from './answers.js';
-import {models} from './models.js';
-import {hintFor, preferences, productReply} from './shopping.js';
-import {shoppingSession} from './session.js';
+import {button,element,icon,shoppingCards} from './cards.js?v=fd9e601541c9';
+import {models} from './models.js?v=2b85fea93684';
+import {decide, keyOf, scene, nextHint} from './guide.js?v=972fd8d2ec80';
+import {shoppingSession} from './session.js?v=5acfee283107';
 
 const productPage = models[document.body.dataset.product];
 
@@ -43,12 +43,6 @@ if (CSS.supports('backdrop-filter','url(#glass-lens)') && 'ResizeObserver' in wi
   }).observe(bar);
 }
 const focus = node => node.focus({preventScroll:true});
-function element(tag, cls, text) {
-  const node = document.createElement(tag);
-  node.className = cls;
-  if (text) node.textContent = text;
-  return node;
-}
 function cue(text) { get('notice').textContent = text; }
 
 function readProduct(card) {
@@ -82,10 +76,12 @@ function snapshot() {
 let highlighted = [], clearTimer;
 function clearHighlight() {
   clearTimeout(clearTimer);
+  get('restore').hidden=true;
+  document.querySelectorAll('.guide-muted').forEach(n=>n.classList.remove('guide-muted'));
   for (const card of highlighted) card.classList.remove('guide-found');
   highlighted = [];
 }
-function locate(items) {
+function locate(items,filter=false) {
   collapse();
   clearHighlight();
   const first = items[0];
@@ -109,7 +105,12 @@ function locate(items) {
   const top = scrollY + rect.top - (innerHeight-rect.height)/2 - (scrollY <= 40 ? 50 : 0);
   const left = rect.left < 0 || rect.right > innerWidth ? scrollX+rect.left-(innerWidth-rect.width)/2 : scrollX;
   window.scrollTo({top,left,behavior:reduced.matches ? 'instant' : 'smooth'});
-  clearTimer = setTimeout(clearHighlight,6500);
+  if (filter && first.floor!==-1) {
+    const floors=new Set(items.map(p=>p.floor));
+    for (const p of catalogue) if (floors.has(p.floor) && !highlighted.includes(p.node)) p.node.classList.add('guide-muted');
+    get('restore').textContent='已标出 '+highlighted.length+' 款  ·  恢复全部';
+    get('restore').hidden=false;
+  } else clearTimer = setTimeout(clearHighlight,6500);
   cue('已在页面标出' + first.title);
 }
 function reference(product) {
@@ -117,7 +118,7 @@ function reference(product) {
   const context = get('context');
   context.hidden = !product;
   context.querySelector('span').textContent = product ? '正在问 · ' + product.title : '';
-  if (product) focus(prompt);
+  if (product) { focus(prompt); showQuestions(); }
   resizePrompt();
 }
 for (const product of catalogue) {
@@ -132,20 +133,24 @@ function resizePrompt() {
   prompt.style.height = '24px';
   prompt.style.height = Math.max(24,prompt.scrollHeight) + 'px';
   submit.disabled = !state.stream && !prompt.value.trim();
-  prompt.placeholder = productPage ? '关于 ' + productPage.title.slice(6) + '，想了解什么？' :
-    state.selected ? '想了解这款商品的什么信息？' : historyBox.childElementCount ? '继续提问' : '想了解什么，问问 AI';
+  if (!prompt.value) refreshScene();
+  else hideQuestions();
 }
 function expand() {
+  get('restore').hidden=true;
   if (!historyBox.childElementCount || (!chat.hidden && !chat.inert)) return;
   for (const node of [chat,veil]) node.getAnimations().forEach(a => a.cancel());
   chat.inert = false;
   chat.hidden = false;
-  bar.classList.remove('unread');
   scrollEnd();
 }
 function collapse() {
+  hideQuestions();
+  dismissHint();
+  if (document.querySelector('.guide-muted')) get('restore').hidden=false;
+  if (root.activeElement===prompt) prompt.blur();
   if (chat.hidden || chat.inert) return;
-  if (chat.contains(root.activeElement)) focus(prompt);
+  if (chat.contains(root.activeElement)) root.activeElement.blur();
   chat.inert = true;
   if (reduced.matches) chat.hidden = true;
   else {
@@ -157,13 +162,14 @@ function collapse() {
 bar.onclick = event => {
   if (event.target.closest('button') || state.speech) return;
   focus(prompt);
-  expand();
+  showQuestions();
 };
 get('fold').onclick = collapse;
 let lastY = scrollY;
 window.addEventListener('scroll', () => {
   if (Math.abs(scrollY-lastY) < 4) return;
   lastY = scrollY;
+  scheduleScene();
   dismissHint();
   collapse();
 },{passive:true});
@@ -191,71 +197,19 @@ function scrollEnd() {
 historyBox.addEventListener('scroll', () => {
   if (!chat.hidden && !chat.inert) stickToEnd = historyBox.scrollHeight-historyBox.scrollTop-historyBox.clientHeight < 24;
 });
-prompt.oninput = () => { resizePrompt(); expand(); };
+prompt.oninput = () => {
+  dismissHint();
+  if (!get('collection').hidden) showList(false);
+  resizePrompt();
+  if (!prompt.value) showQuestions();
+  else expand();
+};
 prompt.onkeydown = event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
     event.preventDefault();
     if (!state.stream) send();
   }
 };
-function pinIcon() {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
-  svg.setAttribute('viewBox','0 0 24 24');
-  const use = document.createElementNS(svg.namespaceURI,'use');
-  use.setAttribute('href','#pin');
-  svg.append(use);
-  return svg;
-}
-function addRows(results,items) {
-  for (const p of items) {
-    const row = element('button','row');
-    const detail = models[p.model] && p.model !== productPage?.model;
-    row.title = detail ? '查看详情 · ' + p.title : '定位到' + p.area + ' · ' + p.title;
-    const image = element('img','');
-    image.alt = '';
-    image.onerror = () => image.hidden = true;
-    image.src = p.image;
-    const info = element('span','');
-    info.append(element('strong','',p.title),element('small','',p.area + (p.desc ? ' · '+p.desc : '')));
-    row.append(image,info,element('b','',money(p.price)),detail ? element('em','','查看详情') : pinIcon());
-    row.onclick = () => detail ? window.open(p.model+'.html','_blank','noopener') : locate([p]);
-    results.append(row);
-  }
-}
-function renderProducts(article,{items,remaining}) {
-  if (!items.length) return;
-  const results = element('div','results');
-  addRows(results,items);
-  const actions = element('div','actions');
-  const action = element('button','locate',items.length > 1 ? '在页面标出这 ' + items.length + ' 款' : '在页面查看');
-  action.prepend(pinIcon());
-  let shown = items;
-  action.onclick = () => locate(shown);
-  if (!productPage) actions.append(action);
-  else if (items.length===1 && items[0].model===productPage.model) {
-    const other = Object.values(models).find(p=>p.model!==productPage.model);
-    const compare = element('button','more','和 '+other.title.slice(6)+' 比一比');
-    compare.onclick = () => compareProducts();
-    const view = element('button','more','查看 '+other.title.slice(6)+' 详情');
-    view.onclick = () => window.open(other.model+'.html','_blank','noopener');
-    actions.append(compare,view);
-  }
-  if (remaining?.length) {
-    const more = element('button','more','查看其余 ' + remaining.length + ' 款');
-    more.onclick = () => {
-      addRows(results,remaining);
-      more.remove();
-      shown = items.concat(remaining);
-      action.replaceChildren(pinIcon(),'在页面标出这 ' + shown.length + ' 款');
-      if (state.previous === items) state.previous = shown;
-      const firstNew = results.children[items.length];
-      historyBox.scrollTop += firstNew.getBoundingClientRect().top - historyBox.getBoundingClientRect().top - 16;
-      focus(firstNew);
-    };
-    actions.append(more);
-  }
-  article.append(results,actions);
-}
 function finishStream(stopped = false) {
   const job = state.stream;
   if (!job) return;
@@ -268,9 +222,14 @@ function finishStream(stopped = false) {
   if (stopped) job.answer.append(' · 已停止');
   else {
     job.answer.textContent = job.result.text;
-    renderProducts(job.article,job.result);
+    if (job.result.save) {
+      const rejected=job.result.save.filter(p=>!saveItem(p));
+      job.result.text = rejected.length?'清单最多保留三款，可以先移除一款。':'已加入本次选购清单。';
+      job.answer.textContent=job.result.text;
+      delete job.result.save;
+    }
+    cards.render(job.article,job.result);
     if (job.result.items.length) state.previous = job.result.items;
-    if (chat.inert || chat.hidden) bar.classList.add('unread');
     cue(job.result.text);
   }
   const result = stopped ? {text:job.answer.textContent,items:[]} : job.result;
@@ -279,9 +238,12 @@ function finishStream(stopped = false) {
   resizePrompt();
   scrollEnd();
 }
-function send() {
+function send(action) {
   const question = prompt.value.trim();
   if (!question || state.stream) return;
+  dismissHint();
+  hideQuestions();
+  if (!get('collection').hidden) showList(false);
   const ctx = snapshot();
   const article = element('article','');
   const answer = element('div','answer typing');
@@ -292,11 +254,7 @@ function send() {
   let result;
   try {
     if (!ctx.all.length) throw new Error('Product data missing');
-    const {turns,visits} = session.state();
-    const prefs = preferences([...turns.map(t=>t.question),question]);
-    const last = models[visits[0]];
-    const resume = !ctx.selected && last && /刚才|刚看|刚刚|上次看|之前看/.test(question);
-    result = productPage || resume ? productReply(question,productPage || last,visits,prefs) : reply(question,ctx);
+    result = decide(question,ctx,session.state(),productPage,action);
     if (!productPage) result.items = result.items.map(resolveProduct);
   } catch (error) {
     console.error(error);
@@ -338,9 +296,11 @@ function resetView() {
   state.previous = [];
   get('notice').textContent = '';
   historyBox.replaceChildren();
+  historyBox.hidden=false;
+  get('collection').hidden=true;
+  hideQuestions();
   stickToEnd = true;
   chat.hidden = true;
-  bar.classList.remove('unread');
   prompt.value = '';
   clearHighlight();
   reference(null);
@@ -349,6 +309,7 @@ function resetView() {
 get('new').onclick = () => {
   resetView();
   session.reset();
+  cards.refresh(true);
   cue('已新建会话');
   focus(prompt);
 };
@@ -372,6 +333,7 @@ function finishSpeech(accept) {
   focus(prompt);
 }
 get('voice').onclick = () => {
+  hideQuestions();
   dismissHint();
   const sample = productPage || state.selected ? '介绍一下这款商品' : state.previous.length > 1 ? '前两款有什么区别？' :
     snapshot().visible.length > 1 ? '这几款有什么区别？' : '帮我找一万元以内的笔记本';
@@ -382,7 +344,7 @@ get('voice').onclick = () => {
 };
 get('cancel').onclick = () => finishSpeech(false);
 get('accept').onclick = () => finishSpeech(true);
-window.addEventListener('resize',resizePrompt);
+window.addEventListener('resize',()=>{ resizePrompt(); scrollEnd(); });
 function resolveProduct(p) {
   if (productPage) return p;
   return catalogue.find(item => p.model ? item.model === p.model : item.title === p.title && item.price === p.price) || p;
@@ -393,13 +355,9 @@ function dismissHint() {
   hint.hidden = true;
   clearTimeout(hintTimer);
 }
-function updateHint({turns,visits}) {
-  if (!productPage || hint.hidden) return;
-  hint.textContent = hintFor(productPage,visits,preferences(turns.map(t=>t.question)));
-}
 function sync(view, cleared) {
   if (cleared) resetView();
-  updateHint(view);
+  cards.refresh(true);
   const known = new Map([...historyBox.children].map(node => [node.dataset.turn,node]));
   for (const {id,question,result} of view.turns) {
     if (known.has(id)) continue;
@@ -407,7 +365,7 @@ function sync(view, cleared) {
     article.dataset.turn = id;
     article.append(element('div','question',question),element('div','answer',result.text));
     const items = result.items.map(resolveProduct);
-    renderProducts(article,{items,remaining:result.remaining?.map(resolveProduct)});
+    cards.render(article,{...result,items,remaining:result.remaining?.map(resolveProduct)});
     if (items.length) state.previous = items;
     const next = [...historyBox.children].find(node=>node.dataset.turn>id);
     historyBox.insertBefore(article,next || state.stream?.article || null);
@@ -416,26 +374,131 @@ function sync(view, cleared) {
   scrollEnd();
 }
 const session = shoppingSession(sync,productPage?.model);
-function askProduct() {
-  dismissHint();
-  focus(prompt);
-  expand();
+const questions=get('suggestions');
+const shelf=get('collection');
+let currentFloor, sceneTimer;
+const cards=shoppingCards({root,page:productPage,ask,showList,view:session.state,
+  more(items,shown){ if (state.previous===items) state.previous=shown; },
+  filter:items=>locate(items,true),toggle:toggleSaved,open(p){
+    if (p.model && p.model!==productPage?.model) window.open(p.model+'.html','_blank','noopener');
+    else locate([resolveProduct(p)]);
+  }});
+function setFloor() {
+  if (productPage) return;
+  const y=innerHeight*.44;
+  const section=Array.from(document.querySelectorAll('.product-zone,#flash-sale')).find(node=>{
+    const r=node.getBoundingClientRect();
+    return r.top<=y && r.bottom>=y;
+  });
+  currentFloor=section?.id==='flash-sale'?-1:section?Number(section.id.split('-')[1]):undefined;
 }
-function compareProducts() {
-  askProduct();
-  if (state.stream || prompt.value.trim()) return;
-  prompt.value = 'Air14 和 Air16 怎么选？';
-  send();
+function scheduleScene() {
+  clearTimeout(sceneTimer);
+  sceneTimer=setTimeout(()=>{setFloor();refreshScene();},140);
+}
+function currentScene() {
+  return scene(currentFloor,state.selected || productPage,session.state());
+}
+function refreshScene() {
+  if (prompt.value || state.speech) return;
+  const copy=currentScene().copy;
+  if (copy!==prompt.placeholder) {
+    prompt.placeholder=copy;
+    if (!reduced.matches) prompt.animate([{opacity:.25},{opacity:1}],{duration:250});
+  }
+}
+function hideQuestions() { questions.hidden=true; }
+function showQuestions() {
+  dismissHint();
+  if (state.speech) return;
+  if (!shelf.hidden) showList(false);
+  expand();
+  if (state.stream || prompt.value) return;
+  setFloor();
+  refreshScene();
+  const options=currentScene().questions;
+  questions.replaceChildren(...options.map(q=>{
+    const chip=button('suggest',q,()=>q==='查看选购清单'?showList(true):ask(q));
+    chip.append(icon('arrow'));
+    return chip;
+  }));
+  questions.hidden=!options.length;
+  scrollEnd();
+}
+function ask(question,action={}) {
+  if (state.stream) return;
+  if (prompt.value.trim()) {
+    focus(prompt);
+    cue('请先发送或清空草稿。');
+    return;
+  }
+  prompt.value=question;
+  send(action);
+}
+function saveItem(p) {
+  const key=keyOf(p);
+  if (session.state().saved.some(item=>item.key===key)) return true;
+  if (session.state().saved.length>=3) return false;
+  const {node,...data}=p;
+  session.add({save:{...data,key}});
+  cards.refresh(true);
+  return true;
+}
+function toggleSaved(p) {
+  const key=keyOf(p);
+  if (session.state().saved.some(item=>item.key===key)) {
+    session.add({drop:key});
+    cards.refresh(true);
+    cue('已移出选购清单');
+  } else if (!saveItem(p)) {
+    showList(true);
+    shelf.querySelector('.fine').textContent='清单已满，移除一款后再添加。';
+  } else cue('已加入选购清单');
+}
+function showList(open) {
+  dismissHint();
+  hideQuestions();
+  historyBox.hidden=open;
+  shelf.hidden=!open;
+  if (open) {
+    cards.refresh(true);
+    chat.inert=false;
+    chat.hidden=false;
+    get('restore').hidden=true;
+  } else if (!historyBox.childElementCount) chat.hidden=true;
+  else scrollEnd();
+}
+get('saved').onclick=()=>showList(shelf.hidden);
+get('restore').onclick=clearHighlight;
+prompt.onfocus=()=>{ if (!state.stream) showQuestions(); };
+window.addEventListener('resize',scheduleScene);
+setFloor();
+function askProduct() {
+  focus(prompt);
+  showQuestions();
+}
+function showHint() {
+  if (document.hidden || !chat.hidden || !questions.hidden || prompt.value || state.speech || host.inert) return;
+  const suggestion=nextHint(productPage,session.state());
+  if (!suggestion) return;
+  hint.textContent=suggestion.text;
+  hint.hidden=false;
+  hint.onclick=()=>ask(suggestion.question);
+  session.add({hint:suggestion.id});
+  hintTimer=setTimeout(dismissHint,4300);
 }
 if (productPage) {
   document.addEventListener('ask-product',askProduct);
-  document.addEventListener('compare-products',compareProducts);
-  prompt.addEventListener('focus',dismissHint);
-  prompt.addEventListener('input',dismissHint);
-  hint.onclick = askProduct;
-  hint.hidden = false;
-  updateHint(session.state());
-  hintTimer = setTimeout(dismissHint,4300);
+  document.addEventListener('compare-products',()=>ask('Air14 和 Air16 怎么选？'));
+  const scheduleHint=()=>{
+    dismissHint();
+    if (!document.hidden) {
+      if (session.state().visits[0]!==productPage.model) session.add({visit:productPage.model});
+      hintTimer=setTimeout(showHint,380);
+    }
+  };
+  document.addEventListener('visibilitychange',scheduleHint);
+  scheduleHint();
 } else if (location.hash) {
   const found = catalogue.find(p=>encodeURIComponent(p.title)===location.hash.slice(1));
   if (found) requestAnimationFrame(()=>locate([found]));

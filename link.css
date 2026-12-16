@@ -15,6 +15,10 @@ body:has(#shop-guide) .footer::after {
 .product-zone .product-detail-card:is(:hover,:focus-within) .guide-ask {
   opacity:1; pointer-events:auto;
 }
+.product-zone .product-detail-card.guide-muted:not(:hover,:focus-within) {
+  opacity:.42;
+  filter:grayscale(.65);
+}
 .product-zone .product-detail-card .guide-ask:is(:hover,:focus-visible) { color:#d4142a; }
 .product-zone .product-detail-card.guide-found, #flash-sale .middle-product-list-li.guide-found {
   outline:2px solid #e43346; outline-offset:-2px; box-shadow:0 5px 24px #e4132720;
